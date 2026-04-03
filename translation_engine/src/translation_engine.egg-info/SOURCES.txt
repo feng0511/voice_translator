@@ -1,0 +1,16 @@
+README.md
+pyproject.toml
+src/translation_engine/__init__.py
+src/translation_engine/prepare_opus100.py
+src/translation_engine/train.py
+src/translation_engine/train_transformer.py
+src/translation_engine/transformer_api.py
+src/translation_engine/translate.py
+src/translation_engine.egg-info/PKG-INFO
+src/translation_engine.egg-info/SOURCES.txt
+src/translation_engine.egg-info/dependency_links.txt
+src/translation_engine.egg-info/entry_points.txt
+src/translation_engine.egg-info/requires.txt
+src/translation_engine.egg-info/top_level.txt
+src/translation_engine/nmt/__init__.py
+src/translation_engine/nmt/core.py

@@ -1,121 +1,70 @@
-import json
+import os
+from typing import Generator, Optional
 
 import requests
 
 
 class Translator:
-    def __init__(self, base_url="http://localhost:11434", model="llama3.2"):
-        self.base_url = base_url
-        self.model = model
-        self.num_predict = 500
-        self.temperature = 0.2
-        self._session = None
+    def __init__(self, base_url: Optional[str] = None, model: Optional[str] = None):
+        default_base_url = os.getenv("VOICE_TRANSLATION_API_BASE_URL", "http://127.0.0.1:9000")
+        default_model = os.getenv("VOICE_TRANSFORMER_CHECKPOINT", "translation_engine/assets/checkpoints/best.pt")
 
-    def _get_session(self):
+        self.base_url = (base_url or default_base_url).rstrip("/")
+        self.model = model or default_model
+        self.timeout_sec = float(os.getenv("VOICE_TRANSLATION_API_TIMEOUT_SEC", "20"))
+        self._session: Optional[requests.Session] = None
+
+    def _get_session(self) -> requests.Session:
         if self._session is None:
             self._session = requests.Session()
             self._session.headers.update({"Content-Type": "application/json"})
         return self._session
 
-    def _build_prompt(self, text, source_lang="english", target_lang="chinese"):
-        return (
-            f"Translate the following {source_lang} text to {target_lang}.\n"
-            "Only output the translated text, nothing else.\n\n"
-            f"{source_lang}: {text}\n"
-            f"{target_lang}:"
-        )
-
-    def _request_payload(self, prompt, stream):
-        return {
-            "model": self.model,
-            "prompt": prompt,
-            "stream": stream,
-            "options": {
-                "temperature": self.temperature,
-                "num_predict": self.num_predict,
-            },
-        }
-
-    def _translate_non_stream(self, text, source_lang="english", target_lang="chinese"):
-        prompt = self._build_prompt(text, source_lang=source_lang, target_lang=target_lang)
+    def _translate_non_stream(self, text: str, source_lang: str = "english", target_lang: str = "chinese") -> Optional[str]:
         session = self._get_session()
         response = session.post(
-            f"{self.base_url}/api/generate",
-            json=self._request_payload(prompt, stream=False),
-            timeout=20,
+            f"{self.base_url}/v1/translate",
+            json={
+                "text": text,
+                "source_lang": source_lang,
+                "target_lang": target_lang,
+            },
+            timeout=self.timeout_sec,
         )
         if response.status_code != 200:
             return None
-        return (response.json().get("response") or "").strip() or None
+        translated = (response.json().get("translated_text") or "").strip()
+        return translated or None
 
-    def translate_stream(self, text, source_lang="english", target_lang="chinese"):
+    def translate_stream(
+        self,
+        text: str,
+        source_lang: str = "english",
+        target_lang: str = "chinese",
+    ) -> Generator[str, None, None]:
         if not text or not text.strip():
             return
 
-        prompt = self._build_prompt(text, source_lang=source_lang, target_lang=target_lang)
-        print(f"Translate(stream) model={self.model}, text='{text[:60]}...'", flush=True)
-
         try:
-            session = self._get_session()
-            response = session.post(
-                f"{self.base_url}/api/generate",
-                json=self._request_payload(prompt, stream=True),
-                timeout=(8, 40),
-                stream=True,
-            )
-            if response.status_code != 200:
-                print(f"Ollama stream request failed: {response.status_code}", flush=True)
-                fallback = self._fallback_translate(text)
-                if fallback:
-                    yield fallback
+            translated = self._translate_non_stream(text, source_lang=source_lang, target_lang=target_lang)
+            if translated:
+                yield translated
                 return
-
-            translated = ""
-            chunk_count = 0
-            for raw_line in response.iter_lines(decode_unicode=True):
-                if raw_line is None:
-                    continue
-                line = raw_line.strip()
-                if not line:
-                    continue
-                try:
-                    packet = json.loads(line)
-                except json.JSONDecodeError:
-                    continue
-
-                chunk = packet.get("response", "")
-                if chunk:
-                    chunk_count += 1
-                    translated += chunk
-                    yield translated
-
-                if packet.get("done", False):
-                    break
-
-            # If stream connection succeeds but no chunks arrive, fallback once.
-            if chunk_count == 0:
-                non_stream = self._translate_non_stream(text, source_lang=source_lang, target_lang=target_lang)
-                if non_stream:
-                    yield non_stream
+            fallback = self._fallback_translate(text)
+            if fallback:
+                yield fallback
         except requests.exceptions.ConnectionError:
-            print("Cannot connect to Ollama.", flush=True)
+            print("Cannot connect to Transformer API.", flush=True)
             fallback = self._fallback_translate(text)
             if fallback:
                 yield fallback
         except Exception as exc:
             print(f"Translation stream error: {exc}", flush=True)
-            try:
-                fallback = self._translate_non_stream(
-                    text, source_lang=source_lang, target_lang=target_lang
-                )
-            except Exception:
-                fallback = None
-            if not fallback:
-                fallback = self._fallback_translate(text)
+            fallback = self._fallback_translate(text)
             if fallback:
                 yield fallback
 
-    def translate(self, text, source_lang="english", target_lang="chinese"):
+    def translate(self, text: str, source_lang: str = "english", target_lang: str = "chinese") -> Optional[str]:
         if not text or not text.strip():
             return None
 
@@ -124,7 +73,7 @@ class Translator:
             final_text = partial
         return final_text.strip() if final_text else None
 
-    def _fallback_translate(self, text):
+    def _fallback_translate(self, text: str) -> Optional[str]:
         try:
             from deep_translator import GoogleTranslator
 
@@ -134,17 +83,30 @@ class Translator:
             print(f"Fallback translate failed: {exc}", flush=True)
             return None
 
-    def check_ollama_status(self):
+    def check_translation_status(self) -> bool:
         try:
             session = self._get_session()
-            response = session.get(f"{self.base_url}/api/tags", timeout=6)
-            if response.status_code == 200:
-                models = response.json().get("models", [])
-                print(f"Ollama connected, models: {[m['name'] for m in models]}", flush=True)
-                return True
+            response = session.get(f"{self.base_url}/v1/health", timeout=6)
+            if response.status_code != 200:
+                return False
+            payload = response.json()
+            ready = bool(payload.get("ready", False))
+            if ready:
+                checkpoint = payload.get("checkpoint")
+                if checkpoint:
+                    self.model = checkpoint
+                print(
+                    f"Transformer API connected, checkpoint={self.model}, device={payload.get('device', 'unknown')}",
+                    flush=True,
+                )
+            return ready
         except Exception as exc:
-            print(f"Ollama connection failed: {exc}", flush=True)
-        return False
+            print(f"Transformer API connection failed: {exc}", flush=True)
+            return False
+
+    def check_ollama_status(self) -> bool:
+        # Keep compatibility with existing callers.
+        return self.check_translation_status()
 
     def translate_batch(self, texts):
         if not texts:

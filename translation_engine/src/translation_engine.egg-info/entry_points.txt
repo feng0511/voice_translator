@@ -1,0 +1,5 @@
+[console_scripts]
+translation-engine-api = translation_engine.transformer_api:main
+translation-engine-prepare-data = translation_engine.prepare_opus100:main
+translation-engine-train = translation_engine.train_transformer:main
+translation-engine-translate = translation_engine.translate:main

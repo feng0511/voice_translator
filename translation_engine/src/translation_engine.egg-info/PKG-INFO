@@ -1,0 +1,37 @@
+Metadata-Version: 2.1
+Name: translation-engine
+Version: 0.1.0
+Summary: Local Transformer English->Chinese translation engine for voice_translate
+Requires-Python: >=3.8
+Description-Content-Type: text/markdown
+Requires-Dist: torch>=2.1.0
+Requires-Dist: tqdm>=4.66.0
+Requires-Dist: datasets>=2.20.0
+Requires-Dist: socksio>=1.0.0
+Requires-Dist: sentencepiece>=0.2.0
+Requires-Dist: fastapi>=0.110.0
+Requires-Dist: uvicorn[standard]>=0.30.0
+
+# translation_engine
+
+Local Transformer English-to-Chinese translation package used by `voice_translate`.
+
+## Structure
+
+- `src/translation_engine`: package code
+- `assets/data`: training/validation TSV
+- `assets/checkpoints`: model checkpoints
+
+## Install (editable)
+
+```bash
+pip install -e .
+```
+
+## Common Commands
+
+```bash
+python -m translation_engine.train_transformer
+python -m translation_engine.transformer_api
+python -m translation_engine.translate --checkpoint assets/checkpoints/best.pt --text "Hello world"
+```

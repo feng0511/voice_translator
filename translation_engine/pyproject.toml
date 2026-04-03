@@ -1,0 +1,31 @@
+[build-system]
+requires = ["setuptools>=68", "wheel"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "translation-engine"
+version = "0.1.0"
+description = "Local Transformer English->Chinese translation engine for voice_translate"
+readme = "README.md"
+requires-python = ">=3.8"
+dependencies = [
+  "torch>=2.1.0",
+  "tqdm>=4.66.0",
+  "datasets>=2.20.0",
+  "socksio>=1.0.0",
+  "sentencepiece>=0.2.0",
+  "fastapi>=0.110.0",
+  "uvicorn[standard]>=0.30.0",
+]
+
+[project.scripts]
+translation-engine-train = "translation_engine.train_transformer:main"
+translation-engine-api = "translation_engine.transformer_api:main"
+translation-engine-translate = "translation_engine.translate:main"
+translation-engine-prepare-data = "translation_engine.prepare_opus100:main"
+
+[tool.setuptools]
+package-dir = {"" = "src"}
+
+[tool.setuptools.packages.find]
+where = ["src"]

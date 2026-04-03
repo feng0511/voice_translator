@@ -1,0 +1,8 @@
+.DS_Store
+.vscode/
+.idea/
+*.log
+*.tmp
+*.bak
+.env
+translation_engine/assets/
